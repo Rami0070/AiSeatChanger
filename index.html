@@ -1,0 +1,2297 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>우리 반 자리 바꾸기 - 스마트 교실 좌석 배치</title>
+  <!-- 파비콘 및 앱 아이콘 -->
+  <link rel="icon" type="image/x-icon" href="favicon.ico">
+  <link rel="icon" type="image/png" href="app_icon.png">
+  <link rel="apple-touch-icon" href="app_icon.png">
+  <!-- 프리텐다드(Pretendard) 공식 웹폰트 CDN 로드 -->
+  <link rel="stylesheet" as="style" crossorigin href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" />
+  <style>
+    @import url("https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css");
+
+    :root {
+      --chalkboard-bg: #1e3a2f;
+      --chalkboard-frame: #8b5a2b;
+      --bulletin-bg: #d7a15c;
+      --bulletin-pattern: #c8914b;
+      --desk-top: #dfb887;
+      --desk-top-gradient: linear-gradient(135deg, #f0cf9e 0%, #dfb887 60%, #cc9c62 100%);
+      --desk-border: #a87948;
+      --desk-groove: rgba(120, 75, 30, 0.35);
+      --desk-card-bg: #ffffff;
+      --primary: #2563eb;
+      --primary-hover: #1d4ed8;
+      --accent: #ea580c;
+      --text-main: #1f2937;
+      --text-muted: #64748b;
+    }
+
+    *, *::before, *::after, input, button, textarea, select {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, system-ui, Roboto, "Helvetica Neue", "Segoe UI", "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif;
+      letter-spacing: -0.015em;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+
+    body {
+      background-color: #f1f5f9;
+      color: var(--text-main);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      position: relative;
+    }
+
+    /* 사용자 커스텀 배경 레이어 */
+    #customBgLayer {
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      pointer-events: none;
+      transition: opacity 0.3s ease;
+    }
+
+    /* 상단 간결 헤더 */
+    header {
+      background: #ffffff;
+      border-bottom: 1px solid #e2e8f0;
+      padding: 0.65rem 1.75rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+    }
+
+    .logo-area {
+      display: flex;
+      align-items: center;
+      gap: 0.6rem;
+    }
+
+    .logo-icon {
+      font-size: 1.5rem;
+    }
+
+    .logo-title {
+      font-size: 1.15rem;
+      font-weight: 800;
+      color: #0f172a;
+      letter-spacing: -0.02em;
+    }
+
+    .header-status {
+      display: flex;
+      align-items: center;
+      gap: 1.25rem;
+      font-size: 0.85rem;
+      color: #64748b;
+    }
+    .header-status strong {
+      color: #0f172a;
+    }
+
+    /* 전체 메인 앱 레이아웃 (좌측: 교실 스테이지 / 우측: 세로 기능 키캡 패널) */
+    .app-container {
+      display: flex;
+      flex: 1;
+      position: relative;
+      z-index: 1;
+      height: calc(100vh - 54px);
+      overflow: hidden;
+    }
+
+    /* 좌측 작업 공간 */
+    .main-workspace {
+      flex: 1;
+      overflow-y: auto;
+      padding: 1.5rem;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+
+    .classroom-stage {
+      background: #fdfbf7;
+      border: 2px solid #e7dfd5;
+      border-radius: 1rem;
+      padding: 1.5rem;
+      box-shadow: 0 4px 18px rgba(0, 0, 0, 0.05);
+      display: flex;
+      flex-direction: column;
+      gap: 1.5rem;
+      width: 100%;
+      max-width: 1200px;
+      position: relative;
+      overflow: hidden;
+      transition: all 0.3s ease;
+    }
+
+    /* 교실 내부 전용 커스텀 배경 오버레이 레이어 */
+    #classroomBgOverlay {
+      position: absolute;
+      inset: 0;
+      z-index: 0;
+      pointer-events: none;
+      border-radius: inherit;
+      transition: opacity 0.3s ease;
+    }
+
+    .classroom-stage.view-student {
+      flex-direction: column-reverse;
+    }
+
+    /* 1. 교실 앞: 칠판 & 교탁 */
+    .chalkboard-container {
+      position: relative;
+      z-index: 1;
+      background: var(--chalkboard-bg);
+      border: 8px solid var(--chalkboard-frame);
+      border-radius: 0.6rem;
+      box-shadow: inset 0 0 15px rgba(0,0,0,0.5), 0 4px 8px rgba(0,0,0,0.1);
+      padding: 0.9rem 1.5rem;
+      color: #f1f5f9;
+      text-align: center;
+    }
+
+    .chalk-title {
+      font-size: 1.3rem;
+      font-weight: 700;
+      color: #fef08a;
+      letter-spacing: 0.25em;
+      text-shadow: 1px 1px 2px rgba(0,0,0,0.4);
+    }
+
+    .teacher-desk {
+      width: 130px;
+      height: 32px;
+      margin: 0.6rem auto 0;
+      background: #925f2b;
+      border: 2px solid #633e16;
+      border-radius: 4px;
+      color: #ffffff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.8rem;
+      font-weight: 600;
+      box-shadow: 0 3px 5px rgba(0,0,0,0.25);
+    }
+    .teacher-desk::after {
+      content: "교 탁";
+      letter-spacing: 0.15em;
+    }
+
+    /* 2. 교실 중앙: 한국 초등학교 책상 그리드 */
+    .grid-wrapper {
+      position: relative;
+      z-index: 1;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      padding: 0.75rem 0;
+      overflow-x: auto;
+    }
+
+    .desk-grid {
+      display: grid;
+      gap: 1.1rem;
+      justify-content: center;
+      margin: 0 auto;
+      transition: all 0.2s ease;
+    }
+
+    /* 🏫 한국 초등학교 표준 책상 디자인 */
+    .desk-card {
+      width: 124px;
+      height: 104px;
+      background: var(--desk-top-gradient);
+      border: 3px solid var(--desk-border);
+      border-radius: 9px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 0.45rem;
+      box-shadow: 0 4px 6px -1px rgba(0,0,0,0.12), 0 2px 4px -2px rgba(0,0,0,0.08);
+      position: relative;
+      cursor: pointer;
+      user-select: none;
+      transition: transform 0.15s, box-shadow 0.15s, border-color 0.15s;
+    }
+
+    /* 책상 옆 가방걸이 고리 */
+    .desk-card::before {
+      content: '';
+      position: absolute;
+      right: -6px;
+      top: 24px;
+      width: 4px;
+      height: 14px;
+      background: #71717a;
+      border-radius: 0 3px 3px 0;
+      box-shadow: 1px 1px 2px rgba(0,0,0,0.3);
+    }
+
+    /* 책상 하단 회색 스틸 다리 실루엣 */
+    .desk-card::after {
+      content: '';
+      position: absolute;
+      bottom: -7px;
+      left: 14px;
+      right: 14px;
+      height: 6px;
+      background: #52525b;
+      border-radius: 0 0 4px 4px;
+      z-index: -1;
+    }
+
+    .desk-card:hover {
+      transform: translateY(-3px);
+      box-shadow: 0 8px 14px rgba(0,0,0,0.16);
+      border-color: #8c5b29;
+    }
+
+    /* 초등학교 책상 상단의 연필/볼펜 거치 홈 */
+    .desk-pen-groove {
+      width: 70%;
+      height: 4px;
+      background: var(--desk-groove);
+      border-radius: 9999px;
+      box-shadow: inset 0 1px 2px rgba(0,0,0,0.4);
+      margin: 0 auto 3px auto;
+    }
+
+    .desk-top-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.7rem;
+      color: #633e16;
+      font-weight: 700;
+    }
+
+    .desk-coord {
+      background: rgba(255, 255, 255, 0.55);
+      padding: 0.05rem 0.3rem;
+      border-radius: 0.25rem;
+      border: 1px solid rgba(168, 121, 72, 0.3);
+    }
+
+    .desk-badge-limit {
+      background: #dbeafe;
+      color: #1e40af;
+      padding: 0.05rem 0.25rem;
+      border-radius: 0.2rem;
+      font-size: 0.65rem;
+      font-weight: 800;
+    }
+
+    /* 📌 특정 좌석 고정 뱃지 */
+    .desk-badge-fixed {
+      background: #fef3c7;
+      color: #92400e;
+      border: 1px solid #fde68a;
+      padding: 0.05rem 0.25rem;
+      border-radius: 0.2rem;
+      font-size: 0.65rem;
+      font-weight: 800;
+      display: inline-flex;
+      align-items: center;
+      gap: 1px;
+    }
+
+    /* 🔄 교체 대기 선택 뱃지 */
+    .desk-badge-swap {
+      background: #2563eb;
+      color: #ffffff;
+      padding: 0.05rem 0.25rem;
+      border-radius: 0.2rem;
+      font-size: 0.65rem;
+      font-weight: 800;
+      box-shadow: 0 1px 3px rgba(37,99,235,0.4);
+    }
+
+    /* 🔄 자리 교체 대상 선택 상태 (외곽선 펄스 & 위로 살짝 부유) */
+    .desk-card.selected-for-swap {
+      border-color: #2563eb !important;
+      box-shadow: 0 0 0 4px rgba(37, 99, 235, 0.4), 0 8px 16px rgba(37, 99, 235, 0.25) !important;
+      transform: translateY(-5px) scale(1.03);
+      animation: swapPulse 1.2s infinite alternate;
+      z-index: 5;
+    }
+    @keyframes swapPulse {
+      0% { box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.35), 0 6px 12px rgba(37, 99, 235, 0.2); }
+      100% { box-shadow: 0 0 0 6px rgba(37, 99, 235, 0.6), 0 10px 18px rgba(37, 99, 235, 0.35); }
+    }
+
+    /* 🔄 교체 완료 순간 플래시 효과 */
+    .desk-card.swapped-highlight {
+      animation: swapSuccess 0.8s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+    @keyframes swapSuccess {
+      0% { transform: scale(1.06); background: #dcfce7; }
+      50% { transform: scale(1.03); background: #bbf7d0; }
+      100% { transform: scale(1); }
+    }
+
+    /* 학생 이름표 (초등학교 견출지/라벨 스티커 느낌) */
+    .desk-nametag {
+      flex: 1;
+      margin-top: 3px;
+      background: var(--desk-card-bg);
+      border: 1.5px solid #cbd5e1;
+      border-radius: 6px;
+      box-shadow: inset 0 1px 2px rgba(0,0,0,0.04), 0 2px 3px rgba(0,0,0,0.06);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 0.2rem;
+    }
+
+    .student-name {
+      font-size: 1.15rem;
+      font-weight: 800;
+      color: #0f172a;
+      letter-spacing: 0.02em;
+    }
+
+    .student-number {
+      font-size: 0.72rem;
+      color: #64748b;
+      font-weight: 600;
+      margin-top: -0.1rem;
+    }
+
+    /* 미사용 책상(빈자리/통로) */
+    .desk-card.disabled {
+      background: #f1f5f9;
+      border: 2px dashed #94a3b8;
+      box-shadow: none;
+      opacity: 0.5;
+    }
+    .desk-card.disabled::before,
+    .desk-card.disabled::after,
+    .desk-card.disabled .desk-pen-groove {
+      display: none;
+    }
+    .desk-card.disabled .desk-nametag {
+      background: transparent;
+      border: none;
+      box-shadow: none;
+    }
+    .desk-card.disabled .student-name {
+      font-size: 0.85rem;
+      color: #94a3b8;
+      font-weight: 500;
+    }
+
+    /* 🔒 가려진 상태(비공개 물음표 노트) */
+    .desk-card.hidden-card .desk-nametag {
+      background: linear-gradient(135deg, #e0e7ff 0%, #ede9fe 100%);
+      border: 1.5px solid #818cf8;
+      box-shadow: 0 2px 5px rgba(99, 102, 241, 0.2);
+    }
+    .desk-card.hidden-card .secret-question {
+      font-size: 1.45rem;
+      font-weight: 900;
+      color: #4f46e5;
+      text-shadow: 0 1px 2px rgba(79, 70, 229, 0.25);
+    }
+    .desk-card.hidden-card .secret-hint {
+      font-size: 0.65rem;
+      color: #4338ca;
+      font-weight: 700;
+      margin-top: -0.15rem;
+    }
+
+    /* 🎴 공개 시 뒤집기(플립) 애니메이션 */
+    .desk-card.flipping-reveal {
+      animation: flipReveal 0.5s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+    @keyframes flipReveal {
+      0% { transform: scale(1) rotateY(0deg); }
+      50% { transform: scale(1.08) rotateY(90deg); background: #fef08a; }
+      100% { transform: scale(1) rotateY(0deg); }
+    }
+
+    /* 3. 교실 뒤: 게시판 */
+    .bulletin-container {
+      position: relative;
+      z-index: 1;
+      background-color: var(--bulletin-bg);
+      background-image: radial-gradient(var(--bulletin-pattern) 15%, transparent 16%);
+      background-size: 16px 16px;
+      border: 8px solid #a26937;
+      border-radius: 0.6rem;
+      padding: 1.1rem 1.5rem;
+      box-shadow: inset 0 0 12px rgba(0,0,0,0.25), 0 4px 8px rgba(0,0,0,0.08);
+      text-align: center;
+    }
+
+    .bulletin-title {
+      font-size: 1.1rem;
+      font-weight: 700;
+      color: #4a2810;
+      letter-spacing: 0.25em;
+    }
+
+    /* ========================================================
+       ⌨️ 우측 세로 정렬 사이드 컨트롤 패널 & 3D 키보드 키캡 버튼
+       ======================================================== */
+    .side-control-panel {
+      width: 270px;
+      background: #ffffff;
+      border-left: 1px solid #e2e8f0;
+      padding: 1.25rem 1rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.85rem;
+      box-shadow: -2px 0 8px rgba(0,0,0,0.03);
+      overflow-y: auto;
+      z-index: 10;
+    }
+
+    .side-panel-footer {
+      margin-top: auto;
+      padding-top: 1.75rem;
+      padding-bottom: 0.25rem;
+      text-align: center;
+      font-size: 0.72rem;
+      font-weight: 500;
+      color: #94a3b8;
+      letter-spacing: 0.03em;
+      user-select: none;
+    }
+
+    .panel-section-title {
+      font-size: 0.75rem;
+      font-weight: 800;
+      color: #94a3b8;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      margin-bottom: -0.25rem;
+      margin-top: 0.25rem;
+    }
+
+    /* 3D 키보드 키캡(Keycap) 버튼 공통 */
+    .keycap-btn {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.5rem;
+      padding: 0.72rem 1rem;
+      font-size: 0.925rem;
+      font-weight: 700;
+      color: #1e293b;
+      background: linear-gradient(to bottom, #ffffff 0%, #f1f5f9 100%);
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      box-shadow: 0 4px 0 #94a3b8, 0 6px 10px rgba(0, 0, 0, 0.1);
+      cursor: pointer;
+      user-select: none;
+      outline: none;
+      width: 100%;
+      transition: all 0.08s ease;
+    }
+
+    .keycap-btn:hover {
+      background: linear-gradient(to bottom, #ffffff 0%, #e2e8f0 100%);
+    }
+
+    /* 실제 물리 키보드 키캡이 아래로 쑥 눌리는 3D 애니메이션 */
+    .keycap-btn:active {
+      transform: translateY(3px);
+      box-shadow: 0 1px 0 #94a3b8, 0 2px 4px rgba(0, 0, 0, 0.08);
+    }
+
+    /* 오·열 설정 폼 키캡 박스 */
+    .keycap-grid-box {
+      background: #f8fafc;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      padding: 0.75rem;
+      box-shadow: inset 0 2px 4px rgba(0,0,0,0.04);
+      display: flex;
+      flex-direction: column;
+      gap: 0.5rem;
+    }
+
+    .grid-inputs-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 0.85rem;
+      font-weight: 600;
+      color: #334155;
+    }
+
+    .number-input {
+      width: 50px;
+      padding: 0.3rem 0.35rem;
+      border: 1px solid #cbd5e1;
+      border-radius: 0.35rem;
+      text-align: center;
+      font-weight: 800;
+      color: #0f172a;
+      background: white;
+      outline: none;
+    }
+    .number-input:focus {
+      border-color: var(--primary);
+    }
+
+    /* 🎲 자리 바꾸기 특수 키캡 (대형 주황색 키캡) */
+    .keycap-shuffle {
+      background: linear-gradient(to bottom, #fb923c 0%, #ea580c 100%);
+      color: #ffffff;
+      border: 1px solid #c2410c;
+      box-shadow: 0 5px 0 #9a3412, 0 8px 12px rgba(234, 88, 12, 0.3);
+      font-size: 1.05rem;
+      padding: 0.95rem 1rem;
+      margin-top: 0.5rem;
+    }
+    .keycap-shuffle:hover {
+      background: linear-gradient(to bottom, #f97316 0%, #c2410c 100%);
+    }
+    .keycap-shuffle:active {
+      transform: translateY(4px);
+      box-shadow: 0 1px 0 #9a3412, 0 3px 5px rgba(234, 88, 12, 0.2);
+    }
+
+    /* 🔓 모두 공개 특수 키캡 */
+    .keycap-reveal-all {
+      background: linear-gradient(to bottom, #6366f1 0%, #4f46e5 100%);
+      color: white;
+      border: 1px solid #4338ca;
+      box-shadow: 0 4px 0 #3730a3, 0 6px 10px rgba(79, 70, 229, 0.25);
+    }
+    .keycap-reveal-all:hover {
+      background: linear-gradient(to bottom, #4f46e5 0%, #3730a3 100%);
+    }
+    .keycap-reveal-all:active {
+      transform: translateY(3px);
+      box-shadow: 0 1px 0 #3730a3;
+    }
+
+    /* 모달 팝업 */
+    .modal-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.5);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 100;
+      padding: 1rem;
+      backdrop-filter: blur(2px);
+    }
+    .modal-overlay.active {
+      display: flex;
+    }
+
+    .modal-card {
+      background: white;
+      border-radius: 0.75rem;
+      width: 100%;
+      max-width: 620px;
+      box-shadow: 0 20px 25px -5px rgba(0,0,0,0.25);
+      overflow: hidden;
+      animation: modalSlide 0.2s ease-out;
+      display: flex;
+      flex-direction: column;
+      max-height: 85vh;
+    }
+
+    @keyframes modalSlide {
+      from { transform: translateY(15px); opacity: 0; }
+      to { transform: translateY(0); opacity: 1; }
+    }
+
+    .modal-header {
+      padding: 1.1rem 1.5rem;
+      border-bottom: 1px solid #e2e8f0;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: #f8fafc;
+    }
+
+    .modal-title {
+      font-size: 1.1rem;
+      font-weight: 800;
+      color: #0f172a;
+    }
+
+    .modal-close {
+      background: none;
+      border: none;
+      font-size: 1.4rem;
+      cursor: pointer;
+      color: #94a3b8;
+    }
+    .modal-close:hover {
+      color: #334155;
+    }
+
+    .modal-body {
+      padding: 1.25rem 1.5rem;
+      overflow-y: auto;
+      flex: 1;
+    }
+
+    .modal-footer {
+      padding: 0.9rem 1.5rem;
+      background: #f8fafc;
+      border-top: 1px solid #e2e8f0;
+      display: flex;
+      justify-content: flex-end;
+      gap: 0.5rem;
+    }
+
+    /* 학생 명단 모달 탭 */
+    .modal-tabs {
+      display: flex;
+      border-bottom: 1px solid #e2e8f0;
+      margin-bottom: 1rem;
+    }
+    .modal-tab-btn {
+      padding: 0.5rem 1rem;
+      font-size: 0.875rem;
+      font-weight: 700;
+      color: #64748b;
+      background: none;
+      border: none;
+      border-bottom: 2px solid transparent;
+      cursor: pointer;
+    }
+    .modal-tab-btn.active {
+      color: var(--primary);
+      border-bottom-color: var(--primary);
+    }
+
+    .textarea-custom {
+      width: 100%;
+      height: 200px;
+      padding: 0.75rem;
+      border: 1px solid #cbd5e1;
+      border-radius: 0.5rem;
+      font-size: 0.95rem;
+      line-height: 1.6;
+      resize: vertical;
+      outline: none;
+    }
+    .textarea-custom:focus {
+      border-color: var(--primary);
+      box-shadow: 0 0 0 2px rgba(37,99,235,0.15);
+    }
+
+    /* 학생 목록 테이블 (열 제한 설정) */
+    .student-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.875rem;
+    }
+    .student-table th {
+      background: #f8fafc;
+      padding: 0.5rem;
+      text-align: left;
+      border-bottom: 1px solid #cbd5e1;
+      color: #475569;
+    }
+    .student-table td {
+      padding: 0.45rem 0.5rem;
+      border-bottom: 1px solid #f1f5f9;
+      color: #1e293b;
+    }
+    .select-limit {
+      padding: 0.25rem 0.5rem;
+      border: 1px solid #cbd5e1;
+      border-radius: 0.35rem;
+      font-size: 0.85rem;
+      background: white;
+      outline: none;
+    }
+
+    /* 배경 설정 UI */
+    .bg-setting-group {
+      margin-bottom: 1.25rem;
+    }
+    .bg-setting-label {
+      font-size: 0.875rem;
+      font-weight: 700;
+      color: #334155;
+      margin-bottom: 0.4rem;
+      display: block;
+    }
+    .radio-group {
+      display: flex;
+      gap: 1rem;
+      margin-top: 0.3rem;
+    }
+    .radio-label {
+      display: flex;
+      align-items: center;
+      gap: 0.35rem;
+      font-size: 0.875rem;
+      cursor: pointer;
+    }
+
+    /* 토스트 알림 */
+    .toast {
+      position: fixed;
+      bottom: 1.5rem;
+      left: 1.5rem;
+      background: #0f172a;
+      color: white;
+      padding: 0.7rem 1.2rem;
+      border-radius: 0.5rem;
+      box-shadow: 0 10px 15px -3px rgba(0,0,0,0.2);
+      font-size: 0.875rem;
+      opacity: 0;
+      transform: translateY(10px);
+      transition: all 0.25s ease;
+      z-index: 200;
+      pointer-events: none;
+    }
+    .toast.show {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    /* 인쇄 전용 스타일 (우측 패널 및 컨트롤 숨김) */
+    @media print {
+      body {
+        background: white !important;
+      }
+      #classroomBgOverlay, header, .side-control-panel, .modal-overlay, .toast {
+        display: none !important;
+      }
+      .app-container {
+        height: auto !important;
+      }
+      .main-workspace {
+        padding: 0 !important;
+        width: 100% !important;
+      }
+      .classroom-stage {
+        border: none !important;
+        box-shadow: none !important;
+        padding: 0 !important;
+        background: white !important;
+      }
+      .chalkboard-container {
+        border: 2px solid #333 !important;
+        background: #f8fafc !important;
+        color: #000 !important;
+      }
+      .chalk-title { color: #000 !important; text-shadow: none !important; }
+      .teacher-desk { background: #e2e8f0 !important; color: #000 !important; border: 1px solid #94a3b8 !important; }
+      .bulletin-container { border: 2px solid #333 !important; background: #f8fafc !important; }
+      .bulletin-title { color: #000 !important; }
+      .desk-card {
+        border: 2px solid #71717a !important;
+        background: white !important;
+        box-shadow: none !important;
+      }
+      .desk-card::before, .desk-card::after { display: none !important; }
+      .desk-nametag {
+        background: white !important;
+        border: 1px solid #94a3b8 !important;
+      }
+      .desk-card.disabled {
+        border: 1px dashed #cbd5e1 !important;
+        background: #f8fafc !important;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- 상단 간결 헤더 (프로그램 제목 및 좌석 현황) -->
+  <header>
+    <div class="logo-area">
+      <img src="app_icon.png" alt="앱 아이콘" class="logo-img" style="width:30px; height:30px; border-radius:7px; box-shadow:0 2px 4px rgba(0,0,0,0.12); object-fit:cover;" onerror="this.outerHTML='<span class=\'logo-icon\'>🏫</span>'">
+      <span class="logo-title">우리 반 자리 바꾸기</span>
+      <span class="app-version-badge" style="font-size:0.7rem; font-weight:700; color:#2563eb; background:#eff6ff; border:1px solid #bfdbfe; padding:0.1rem 0.45rem; border-radius:9999px; margin-left:0.15rem; letter-spacing:0.02em;">v1.4.1</span>
+    </div>
+
+    <div class="header-status">
+      <div>배치: <strong><span id="displayRows">5</span>오(행) × <span id="displayCols">6</span>열</strong></div>
+      <div>좌석: <strong><span id="activeSeatsCount">30</span>석</strong> / <span id="totalSeatsCount">30</span>석 (최대: <span id="maxAllowedSeatsText">75</span>석)</div>
+      <div>학생: <strong><span id="studentsCount">0</span>명</strong></div>
+      <div id="revealProgressItem" style="display:none; color:#4f46e5; font-weight:700;">
+        공개: <span id="revealedCountText">0</span> / <span id="totalAssignCountText">0</span>명
+      </div>
+    </div>
+  </header>
+
+  <!-- 전체 레이아웃 (좌측 교실 / 우측 세로 키보드 키캡 조작 패널) -->
+  <div class="app-container">
+    
+    <!-- 좌측 교실 메인 스테이지 -->
+    <div class="main-workspace">
+      <div class="classroom-stage" id="classroomStage">
+        <!-- 교실 공간 내부 전용 커스텀 배경 오버레이 레이어 -->
+        <div id="classroomBgOverlay"></div>
+        
+        <!-- 교실 앞: 칠판 & 교탁 -->
+        <div class="chalkboard-container">
+          <div class="chalk-title">칠 판 (앞)</div>
+          <div class="teacher-desk"></div>
+        </div>
+
+        <!-- 🔄 자리 교체(맞바꾸기) 조작 안내 바 (학생 좌석 선택 시 활성화) -->
+        <div id="swapStatusBar" style="display:none; position:relative; z-index:5; background:#eff6ff; border:2px solid #3b82f6; border-radius:10px; padding:0.6rem 1.25rem; margin-top:0.5rem; margin-bottom:0.25rem; color:#1e40af; font-size:0.9rem; font-weight:700; align-items:center; justify-content:space-between; box-shadow:0 4px 12px rgba(37,99,235,0.18);">
+          <div style="display:flex; align-items:center; gap:0.65rem;">
+            <span style="font-size:1.3rem;">🔄</span>
+            <span id="swapStatusText">선택된 학생: 맞바꿀 좌석을 클릭하세요.</span>
+          </div>
+          <button id="btnCancelSwapBar" class="keycap-btn" style="width:auto; padding:0.35rem 0.85rem; font-size:0.8rem; background:white; color:#1e40af; border-color:#93c5fd; box-shadow:0 2px 0 #93c5fd;">선택 취소 (Esc)</button>
+        </div>
+
+        <!-- 교실 중앙: 한국 초등학교 책상 그리드 -->
+        <div class="grid-wrapper">
+          <div class="desk-grid" id="deskGrid"></div>
+        </div>
+
+        <!-- 교실 뒤: 게시판 -->
+        <div class="bulletin-container">
+          <div class="bulletin-title">게 시 판 (뒤)</div>
+        </div>
+
+      </div>
+    </div>
+
+    <!-- 우측 세로 조작 패널 (키보드 자판 키캡 디자인) -->
+    <div class="side-control-panel">
+      
+      <div class="panel-section-title">좌석 형태 설정</div>
+      
+      <!-- 오·열 입력 키캡 박스 -->
+      <div class="keycap-grid-box">
+        <div class="grid-inputs-row">
+          <span>오(행 줄수):</span>
+          <input type="number" id="inputRows" class="number-input" min="1" max="25" value="5">
+        </div>
+        <div class="grid-inputs-row">
+          <span>열(칸 줄수):</span>
+          <input type="number" id="inputCols" class="number-input" min="1" max="25" value="6">
+        </div>
+        <button class="keycap-btn" id="btnApplyGrid" style="padding:0.45rem; font-size:0.85rem; margin-top:0.25rem;">
+          📐 크기 적용
+        </button>
+      </div>
+
+      <div class="panel-section-title">학급 및 배경 관리</div>
+      
+      <!-- 학생 명단 버튼 -->
+      <button class="keycap-btn" id="btnOpenStudentModal">
+        👥 학생 명단 (<span id="btnStudentCount">0</span>)
+      </button>
+
+      <!-- 배경 사진 설정 버튼 -->
+      <button class="keycap-btn" id="btnOpenBgModal">
+        🖼️ 배경 사진 설정
+      </button>
+
+      <!-- 시선 전환 버튼 -->
+      <button class="keycap-btn" id="btnToggleView">
+        👀 <span id="viewModeText">교실 앞(선생님 시선)</span>
+      </button>
+
+      <!-- 모두 공개 버튼 (자리 섞은 후 비공개 상태일 때 노출) -->
+      <button class="keycap-btn keycap-reveal-all" id="btnRevealAll" style="display:none;">
+        🔓 모두 공개
+      </button>
+
+      <!-- 인쇄 버튼 -->
+      <button class="keycap-btn" id="btnPrint">
+        🖨️ 좌석표 인쇄
+      </button>
+
+      <div class="panel-section-title" style="margin-top:0.5rem;">추첨 실행</div>
+
+      <!-- 🎲 자리 바꾸기 특수 키캡 (대형 주황색 키캡) -->
+      <button class="keycap-btn keycap-shuffle" id="btnShuffle">
+        🎲 자리 바꾸기!
+      </button>
+
+      <!-- 우측 하단 크레딧 문구 -->
+      <div class="side-panel-footer">
+        Designed by Rami Since 2026 <span style="opacity:0.75; font-size:0.68rem;">(v1.4.1)</span>
+      </div>
+
+    </div>
+
+  </div>
+
+  <!-- 1. 학생 명단 및 열 제한·고정 설정 모달 -->
+  <div class="modal-overlay" id="studentModal">
+    <div class="modal-card" style="max-width: 660px;">
+      <div class="modal-header">
+        <div class="modal-title">👥 학생 명단 관리</div>
+        <button class="modal-close" id="btnCloseStudentModal">&times;</button>
+      </div>
+      
+      <div class="modal-body">
+        <div class="modal-tabs">
+          <button class="modal-tab-btn active" id="tabBtnText">📝 학생 명단 입력</button>
+          <button class="modal-tab-btn" id="tabBtnLimits">🎯 자리 제한 설정</button>
+          <button class="modal-tab-btn" id="tabBtnFixed">📌 좌석 고정 설정</button>
+        </div>
+
+        <!-- 탭 1: 텍스트 일괄 입력 -->
+        <div id="tabContentText">
+          <p style="font-size:0.85rem; color:#64748b; margin-bottom:0.6rem;">
+            학생 이름을 한 줄에 한 명씩 입력하세요. (엑셀/나이스 복사-붙여넣기 가능)
+          </p>
+          <textarea id="studentTextarea" class="textarea-custom" placeholder="김철수&#10;이영희&#10;박민수..."></textarea>
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-top:0.6rem;">
+            <span style="font-size:0.85rem; color:#475569;">
+              입력된 학생: <strong id="modalTextareaCount" style="color:var(--primary);">0</strong>명
+            </span>
+            <button class="keycap-btn" id="btnLoadSample" style="width:auto; padding:0.35rem 0.7rem; font-size:0.8rem;">
+              예시 샘플(25명) 채우기
+            </button>
+          </div>
+        </div>
+
+        <!-- 탭 2: 학생별 자리 제한 설정 (1줄, 2줄) -->
+        <div id="tabContentLimits" style="display:none;">
+          <p style="font-size:0.85rem; color:#64748b; margin-bottom:0.6rem;">
+            시력 배려나 지도가 필요한 학생이 <strong>1줄(맨 앞줄)</strong> 또는 <strong>2줄</strong> 안에서만 자리가 바뀌도록 제한할 수 있습니다.
+          </p>
+          <div style="max-height: 290px; overflow-y: auto; border:1px solid #cbd5e1; border-radius:0.5rem;">
+            <table class="student-table" id="studentLimitTable">
+              <thead>
+                <tr>
+                  <th style="width:60px;">번호</th>
+                  <th style="width:120px;">이름</th>
+                  <th>배정 줄(행) 제한</th>
+                  <th style="width:130px;">상태 안내</th>
+                </tr>
+              </thead>
+              <tbody id="studentLimitTbody">
+                <!-- 동적 렌더링 -->
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- 탭 3: 학생별 특정 좌석 고정 설정 -->
+        <div id="tabContentFixed" style="display:none;">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.6rem;">
+            <p style="font-size:0.85rem; color:#64748b; margin:0;">
+              특정 학생을 원하는 교실 좌석에 <strong>항상 고정(📌)</strong>해둘 수 있습니다. (추첨 시 해당 좌석에 항상 확정 배치)
+            </p>
+            <button class="keycap-btn" id="btnResetAllFixed" style="width:auto; padding:0.25rem 0.65rem; font-size:0.75rem; color:#dc2626; border-color:#fca5a5; background:#fff5f5; box-shadow:0 2px 0 #fca5a5; white-space:nowrap;">
+              전체 고정 해제
+            </button>
+          </div>
+          <div style="max-height: 290px; overflow-y: auto; border:1px solid #cbd5e1; border-radius:0.5rem;">
+            <table class="student-table" id="studentFixedTable">
+              <thead>
+                <tr>
+                  <th style="width:60px;">번호</th>
+                  <th style="width:120px;">이름</th>
+                  <th>📌 고정 좌석 선택</th>
+                  <th style="width:90px; text-align:center;">관리</th>
+                </tr>
+              </thead>
+              <tbody id="studentFixedTbody">
+                <!-- 동적 렌더링 -->
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+      </div>
+
+      <div class="modal-footer">
+        <button class="keycap-btn" id="btnCancelStudentModal" style="width:auto; padding:0.5rem 1rem;">닫기</button>
+        <button class="keycap-btn" id="btnSaveStudents" style="width:auto; padding:0.5rem 1.2rem; background:linear-gradient(to bottom, #3b82f6, #2563eb); color:white; border-color:#1d4ed8; box-shadow:0 4px 0 #1e40af;">
+          명단 저장하기
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 2. 배경 사진 설정 모달 (해상도, 바둑판/확장 꽉 채우기) -->
+  <div class="modal-overlay" id="bgModal">
+    <div class="modal-card" style="max-width: 500px;">
+      <div class="modal-header">
+        <div class="modal-title">🖼️ 배경 사진 설정</div>
+        <button class="modal-close" id="btnCloseBgModal">&times;</button>
+      </div>
+
+      <div class="modal-body">
+        
+        <!-- 사진 파일 선택 -->
+        <div class="bg-setting-group">
+          <label class="bg-setting-label">1. 배경 이미지 선택:</label>
+          <input type="file" id="bgFileInput" accept="image/*" style="width:100%; font-size:0.85rem;">
+        </div>
+
+        <!-- 배열 방식 선택 -->
+        <div class="bg-setting-group">
+          <label class="bg-setting-label">2. 이미지 배열 방식:</label>
+          <div class="radio-group">
+            <label class="radio-label">
+              <input type="radio" name="bgMode" value="cover" checked>
+              확장하여 꽉 채우기
+            </label>
+            <label class="radio-label">
+              <input type="radio" name="bgMode" value="repeat">
+              바둑판식 배열 (타일 반복)
+            </label>
+            <label class="radio-label">
+              <input type="radio" name="bgMode" value="contain">
+              화면 맞춤
+            </label>
+          </div>
+        </div>
+
+        <!-- 크기 / 해상도 조절 슬라이더 -->
+        <div class="bg-setting-group" id="groupTileSize">
+          <label class="bg-setting-label">
+            3. 이미지 크기 (해상도): <span id="bgSizeText">100%</span>
+          </label>
+          <input type="range" id="bgSizeSlider" min="20" max="300" value="100" style="width:100%;">
+        </div>
+
+        <!-- 배경 불투명도 조절 -->
+        <div class="bg-setting-group">
+          <label class="bg-setting-label">
+            4. 배경 불투명도: <span id="bgOpacityText">80%</span>
+          </label>
+          <input type="range" id="bgOpacitySlider" min="10" max="100" value="80" style="width:100%;">
+          <span style="font-size:0.75rem; color:#94a3b8;">교실 책상과 칠판이 잘 보이도록 투명도를 조절할 수 있습니다.</span>
+        </div>
+
+      </div>
+
+      <div class="modal-footer" style="justify-content:space-between;">
+        <button class="keycap-btn" id="btnClearBg" style="width:auto; padding:0.5rem 0.9rem; color:#ef4444; border-color:#fca5a5;">
+          배경 사진 제거
+        </button>
+        <div style="display:flex; gap:0.5rem;">
+          <button class="keycap-btn" id="btnCancelBgModal" style="width:auto; padding:0.5rem 1rem;">닫기</button>
+          <button class="keycap-btn" id="btnApplyBg" style="width:auto; padding:0.5rem 1.2rem; background:linear-gradient(to bottom, #3b82f6, #2563eb); color:white; border-color:#1d4ed8; box-shadow:0 4px 0 #1e40af;">
+            적용하기
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 토스트 알림 메시지 -->
+  <div class="toast" id="toastMessage"></div>
+
+  <!-- 사운드 및 로직 스크립트 -->
+  <script>
+    // --- 맑은 물방울 및 키캡 클릭 효과음 (Web Audio API) ---
+    class SoundEngine {
+      constructor() {
+        this.ctx = null;
+      }
+      init() {
+        if (!this.ctx) {
+          const AudioContext = window.AudioContext || window.webkitAudioContext;
+          this.ctx = new AudioContext();
+        }
+        if (this.ctx.state === 'suspended') {
+          this.ctx.resume();
+        }
+      }
+
+      // 기계식 키보드 키캡 클릭음 (딸깍!)
+      playKeyClick() {
+        try {
+          this.init();
+          const now = this.ctx.currentTime;
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(1400, now);
+          osc.frequency.exponentialRampToValueAtTime(300, now + 0.025);
+          gain.gain.setValueAtTime(0.08, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.025);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.03);
+        } catch(e) {}
+      }
+
+      // 청아한 단일 물방울 톤 ("퐁")
+      createDrop(timeOffset, startFreq, endFreq, duration = 0.08, volume = 0.22) {
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime + timeOffset;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(startFreq, now);
+        osc.frequency.exponentialRampToValueAtTime(endFreq, now + duration * 0.45);
+        osc.frequency.exponentialRampToValueAtTime(endFreq * 0.95, now + duration);
+
+        gain.gain.setValueAtTime(0.0001, now);
+        gain.gain.linearRampToValueAtTime(volume, now + 0.006);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + duration + 0.02);
+      }
+
+      // 💧 학생 공개 시 "도로롱~" 하는 맑은 물방울 소리 (3연타 아르페지오)
+      playDororong() {
+        try {
+          this.init();
+          this.createDrop(0.000, 580, 1080, 0.08, 0.20);
+          this.createDrop(0.045, 760, 1360, 0.09, 0.23);
+          this.createDrop(0.095, 980, 1780, 0.12, 0.25);
+        } catch(e) {}
+      }
+
+      // 💧✨ 모든 학생 공개 / 마지막 학생 공개 시 "도로로로롱~" 물방울 멜로디
+      playDorororongGrand() {
+        try {
+          this.init();
+          const notes = [
+            { start: 520, end: 980, dur: 0.07, vol: 0.16 },
+            { start: 620, end: 1150, dur: 0.07, vol: 0.18 },
+            { start: 740, end: 1350, dur: 0.08, vol: 0.20 },
+            { start: 920, end: 1680, dur: 0.09, vol: 0.22 },
+            { start: 1080, end: 1950, dur: 0.10, vol: 0.24 },
+            { start: 1320, end: 2350, dur: 0.16, vol: 0.28 }
+          ];
+          notes.forEach((note, idx) => {
+            this.createDrop(idx * 0.05, note.start, note.end, note.dur, note.vol);
+          });
+        } catch(e) {}
+      }
+
+      // 자리 섞기 셔플음
+      playShuffle() {
+        try {
+          this.init();
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(320, this.ctx.currentTime);
+          osc.frequency.linearRampToValueAtTime(650, this.ctx.currentTime + 0.15);
+          gain.gain.setValueAtTime(0.08, this.ctx.currentTime);
+          gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + 0.2);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start();
+          osc.stop(this.ctx.currentTime + 0.2);
+        } catch(e) {}
+      }
+    }
+    const sfx = new SoundEngine();
+
+    // --- 로컬스토리지 키 정의 ---
+    const STORAGE_KEY_STUDENTS_V3 = 'class_seat_students_v3';
+    const STORAGE_KEY_GRID_V3 = 'class_seat_grid_v3';
+    const STORAGE_KEY_DISABLED_V3 = 'class_seat_disabled_v3';
+    const STORAGE_KEY_ASSIGNMENTS_V3 = 'class_seat_assignments_v3';
+    const STORAGE_KEY_BG_V3 = 'class_seat_bg_v3';
+
+    // 기본 샘플 학생 명단 (25명)
+    const DEFAULT_STUDENT_NAMES = [
+      "강민재", "김도윤", "김서준", "김시우", "김은서",
+      "김지유", "김하은", "문서연", "박민수", "박서아",
+      "박서연", "박서진", "박예준", "송시원", "안재현",
+      "오지훈", "윤다은", "이민지", "이서현", "이선우",
+      "이예린", "이정우", "이지민", "정승우", "최지안"
+    ];
+
+    // 애플리케이션 상태
+    let state = {
+      rows: 5,
+      cols: 6,
+      students: [], // Array of { name: string, rowLimit: number, fixedSeat: number } (rowLimit: 0:자유, 1:1줄만, 2:2줄만, 12:1~2줄 / fixedSeat: -1:추첨, 0~N:해당좌석고정)
+      assignments: {}, // seatIndex -> student object
+      disabledSeats: new Set(),
+      isStudentView: false,
+      isShuffledAndHidden: false,
+      revealedSeats: new Set(),
+      selectedSeatForSwap: null, // 자리 맞바꾸기를 위해 선택된 첫 번째 좌석 인덱스 (null | number)
+      bgConfig: {
+        imageUrl: '',
+        mode: 'cover', // 'cover' | 'repeat' | 'contain'
+        size: 100, // percentage or px
+        opacity: 80
+      }
+    };
+
+    // 초기화
+    function init() {
+      loadStateFromStorage();
+      setupEventListeners();
+      renderGrid();
+      updateStatusInfo();
+      applyBgConfigToDOM();
+    }
+
+    function loadStateFromStorage() {
+      try {
+        const savedStudents = localStorage.getItem(STORAGE_KEY_STUDENTS_V3);
+        if (savedStudents) {
+          const parsed = JSON.parse(savedStudents);
+          state.students = parsed.map(s => ({
+            name: s.name,
+            rowLimit: s.rowLimit || 0,
+            fixedSeat: (s.fixedSeat !== undefined && s.fixedSeat !== null) ? s.fixedSeat : -1
+          }));
+        } else {
+          // 초기 기본값
+          state.students = DEFAULT_STUDENT_NAMES.map(name => ({
+            name: name,
+            rowLimit: 0,
+            fixedSeat: -1
+          }));
+          saveStudentsToStorage();
+        }
+
+        const savedGrid = localStorage.getItem(STORAGE_KEY_GRID_V3);
+        if (savedGrid) {
+          const parsed = JSON.parse(savedGrid);
+          state.rows = parsed.rows || 5;
+          state.cols = parsed.cols || 6;
+        }
+        document.getElementById('inputRows').value = state.rows;
+        document.getElementById('inputCols').value = state.cols;
+
+        const savedDisabled = localStorage.getItem(STORAGE_KEY_DISABLED_V3);
+        if (savedDisabled) {
+          state.disabledSeats = new Set(JSON.parse(savedDisabled));
+        }
+
+        const savedAssignments = localStorage.getItem(STORAGE_KEY_ASSIGNMENTS_V3);
+        if (savedAssignments) {
+          state.assignments = JSON.parse(savedAssignments);
+          state.isShuffledAndHidden = false;
+        }
+
+        const savedBg = localStorage.getItem(STORAGE_KEY_BG_V3);
+        if (savedBg) {
+          state.bgConfig = JSON.parse(savedBg);
+        }
+      } catch (e) {
+        console.error('데이터 로드 실패:', e);
+      }
+    }
+
+    function saveStudentsToStorage() {
+      localStorage.setItem(STORAGE_KEY_STUDENTS_V3, JSON.stringify(state.students));
+    }
+
+    function saveGridStateToStorage() {
+      localStorage.setItem(STORAGE_KEY_GRID_V3, JSON.stringify({ rows: state.rows, cols: state.cols }));
+      localStorage.setItem(STORAGE_KEY_DISABLED_V3, JSON.stringify([...state.disabledSeats]));
+      localStorage.setItem(STORAGE_KEY_ASSIGNMENTS_V3, JSON.stringify(state.assignments));
+    }
+
+    function saveBgConfigToStorage() {
+      localStorage.setItem(STORAGE_KEY_BG_V3, JSON.stringify(state.bgConfig));
+    }
+
+    function getMaxAllowedSeats() {
+      return Math.max(state.students.length * 3, 30);
+    }
+
+    // --- 좌석 그리드 렌더링 (한국 초등학교 책상) ---
+    function renderGrid() {
+      const grid = document.getElementById('deskGrid');
+      grid.innerHTML = '';
+      grid.style.gridTemplateColumns = `repeat(${state.cols}, 124px)`;
+
+      const totalSeats = state.rows * state.cols;
+
+      for (let i = 0; i < totalSeats; i++) {
+        const r = Math.floor(i / state.cols) + 1;
+        const c = (i % state.cols) + 1;
+        const isDisabled = state.disabledSeats.has(i);
+        const student = state.assignments[i];
+        const isHidden = state.isShuffledAndHidden && student && !state.revealedSeats.has(i);
+
+        // 고정 좌석 여부 및 자리 교체 선택 상태 확인
+        const matchedStudent = student ? state.students.find(s => s.name === student.name) : null;
+        const isFixed = matchedStudent && (matchedStudent.fixedSeat === i);
+        const isSelectedForSwap = (state.selectedSeatForSwap === i);
+
+        const card = document.createElement('div');
+        card.id = `seat-${i}`;
+
+        if (isDisabled) {
+          card.className = 'desk-card disabled';
+          card.title = `${r}오 ${c}열 (클릭하여 좌석 활성화)`;
+        } else if (isHidden) {
+          card.className = 'desk-card hidden-card';
+          card.title = `${r}오 ${c}열 (클릭하여 학생 공개)`;
+        } else {
+          card.className = 'desk-card' + (isSelectedForSwap ? ' selected-for-swap' : '');
+          if (student) {
+            card.title = `${r}오 ${c}열 (${student.name})${isFixed ? ' [📌 고정 좌석]' : ''} - 클릭하여 자리 맞바꾸기`;
+          } else {
+            card.title = `${r}오 ${c}열 (클릭하여 빈자리/통로 지정 또는 이동)`;
+          }
+        }
+
+        // 초등학교 책상 상판 연필 거치 홈
+        const groove = document.createElement('div');
+        groove.className = 'desk-pen-groove';
+        card.appendChild(groove);
+
+        // 상단 바 (좌표 & 뱃지)
+        const topBar = document.createElement('div');
+        topBar.className = 'desk-top-bar';
+        
+        let badgesHtml = '';
+        if (isSelectedForSwap) {
+          badgesHtml = '<span class="desk-badge-swap">교체선택</span>';
+        } else if (student && !isHidden) {
+          if (isFixed) {
+            badgesHtml = '<span class="desk-badge-fixed">📌고정</span>';
+          } else if (student.rowLimit === 1) {
+            badgesHtml = '<span class="desk-badge-limit">1줄지정</span>';
+          } else if (student.rowLimit === 2) {
+            badgesHtml = '<span class="desk-badge-limit">2줄지정</span>';
+          } else if (student.rowLimit === 12) {
+            badgesHtml = '<span class="desk-badge-limit">1~2줄</span>';
+          }
+        }
+
+        topBar.innerHTML = `<span class="desk-coord">${r}-${c}</span>${badgesHtml}`;
+        card.appendChild(topBar);
+
+        // 중앙 이름표 (초등학교 라벨 스티커)
+        const nametag = document.createElement('div');
+        nametag.className = 'desk-nametag';
+
+        if (isDisabled) {
+          nametag.innerHTML = `<span class="student-name" style="font-size:0.85rem; color:#94a3b8;">(미사용)</span>`;
+        } else if (isHidden) {
+          nametag.innerHTML = `
+            <div class="secret-question">?</div>
+            <div class="secret-hint">클릭 공개</div>
+          `;
+        } else if (student) {
+          nametag.innerHTML = `
+            <div class="student-name">${student.name}</div>
+            <div class="student-number">${student.num}번</div>
+          `;
+        } else {
+          nametag.innerHTML = `<span class="student-name" style="color:#94a3b8; font-size:0.9rem;">-</span>`;
+        }
+        card.appendChild(nametag);
+
+        // 좌석 클릭 이벤트
+        card.addEventListener('click', () => {
+          handleSeatClick(i);
+        });
+
+        grid.appendChild(card);
+      }
+
+      updateStatusInfo();
+      updateSwapStatusBar();
+    }
+
+    // 좌석 클릭 핸들러 (학생 공개, 자리 맞바꾸기, 통로 설정 통합)
+    function handleSeatClick(seatIndex) {
+      const student = state.assignments[seatIndex];
+
+      // 1. 아직 비공개 상태인 좌석 -> 물방울 소리와 함께 1명씩 공개
+      if (state.isShuffledAndHidden && student && !state.revealedSeats.has(seatIndex)) {
+        revealSingleSeat(seatIndex);
+        return;
+      }
+
+      // 2. 자리 교체(맞바꾸기) 조작 중 (첫 번째 좌석이 이미 선택된 상태)
+      if (state.selectedSeatForSwap !== null) {
+        if (state.selectedSeatForSwap === seatIndex) {
+          // 동일 좌석 재클릭 -> 선택 취소
+          cancelSwapSelection();
+        } else {
+          // 다른 좌석 클릭 -> 맞바꾸기(스왑) 실행!
+          executeSeatSwap(state.selectedSeatForSwap, seatIndex);
+        }
+        return;
+      }
+
+      // 3. 자리가 공개되어 있고 학생이 있는 좌석 클릭 -> 자리 교체 대상(1단계)으로 선택!
+      if (student) {
+        selectSeatForSwap(seatIndex);
+        return;
+      }
+
+      // 4. 학생이 없는 빈 좌석 클릭 -> 사용/미사용(통로) 토글
+      toggleSeatStatus(seatIndex);
+    }
+
+    // 자리 교체 대상 선택
+    function selectSeatForSwap(seatIndex) {
+      sfx.playKeyClick();
+      state.selectedSeatForSwap = seatIndex;
+      const student = state.assignments[seatIndex];
+      renderGrid();
+      updateSwapStatusBar();
+      if (student) {
+        showToast(`‘${student.name}’ 학생 선택됨 ➔ 맞바꿀 다른 좌석을 클릭하세요.`);
+      }
+    }
+
+    // 자리 교체 선택 취소
+    function cancelSwapSelection() {
+      sfx.playKeyClick();
+      state.selectedSeatForSwap = null;
+      renderGrid();
+      updateSwapStatusBar();
+      showToast('자리 교체 선택이 취소되었습니다.');
+    }
+
+    // 자리 교체 실행 (좌석 A ↔ 좌석 B)
+    function executeSeatSwap(seatA, seatB) {
+      if (state.disabledSeats.has(seatB)) {
+        showToast('미사용(통로) 좌석으로는 자리를 교체할 수 없습니다.');
+        return;
+      }
+
+      const studentA = state.assignments[seatA];
+      const studentB = state.assignments[seatB];
+
+      if (!studentA && !studentB) {
+        cancelSwapSelection();
+        return;
+      }
+
+      // 좌석 배정 맞교환
+      if (studentA) state.assignments[seatB] = studentA;
+      else delete state.assignments[seatB];
+
+      if (studentB) state.assignments[seatA] = studentB;
+      else delete state.assignments[seatA];
+
+      // 고정 좌석 정보가 있는 경우 위치 갱신
+      const stObjA = studentA ? state.students.find(s => s.name === studentA.name) : null;
+      const stObjB = studentB ? state.students.find(s => s.name === studentB.name) : null;
+      if (stObjA && stObjA.fixedSeat === seatA) {
+        stObjA.fixedSeat = seatB;
+      }
+      if (stObjB && stObjB.fixedSeat === seatB) {
+        stObjB.fixedSeat = seatA;
+      }
+      saveStudentsToStorage();
+
+      // 만약 둘 중 하나가 이미 공개되어 있었다면 공개 상태 유지
+      if (state.revealedSeats.has(seatA) || state.revealedSeats.has(seatB)) {
+        state.revealedSeats.add(seatA);
+        state.revealedSeats.add(seatB);
+      }
+
+      state.selectedSeatForSwap = null;
+      saveGridStateToStorage();
+
+      sfx.playDororong();
+      renderGrid();
+      updateSwapStatusBar();
+
+      // 교체된 두 좌석에 시각적 애니메이션 피드백
+      const elA = document.getElementById(`seat-${seatA}`);
+      const elB = document.getElementById(`seat-${seatB}`);
+      if (elA) elA.classList.add('swapped-highlight');
+      if (elB) elB.classList.add('swapped-highlight');
+      setTimeout(() => {
+        if (elA) elA.classList.remove('swapped-highlight');
+        if (elB) elB.classList.remove('swapped-highlight');
+      }, 900);
+
+      if (studentA && studentB) {
+        showToast(`✨ ‘${studentA.name}’ ↔ ‘${studentB.name}’ 자리가 서로 교체되었습니다!`);
+      } else if (studentA) {
+        showToast(`✨ ‘${studentA.name}’ 학생이 새로운 좌석으로 이동되었습니다.`);
+      }
+    }
+
+    // 자리 교체 상단 안내 바 갱신
+    function updateSwapStatusBar() {
+      const bar = document.getElementById('swapStatusBar');
+      const text = document.getElementById('swapStatusText');
+      if (!bar) return;
+
+      if (state.selectedSeatForSwap !== null) {
+        const idx = state.selectedSeatForSwap;
+        const student = state.assignments[idx];
+        const r = Math.floor(idx / state.cols) + 1;
+        const c = (idx % state.cols) + 1;
+        bar.style.display = 'flex';
+        text.innerHTML = `선택된 학생: <strong style="color:#1d4ed8; font-size:1.05rem;">${student ? student.name : '좌석'}</strong> (${r}오 ${c}열) ➔ <strong>맞바꿀 다른 학생의 좌석</strong> 또는 <strong>이동할 빈 좌석</strong>을 클릭하세요.`;
+      } else {
+        bar.style.display = 'none';
+      }
+    }
+
+    // 개별 좌석 공개 (물방울 소리)
+    function revealSingleSeat(seatIndex) {
+      state.revealedSeats.add(seatIndex);
+
+      const assignedCount = Object.keys(state.assignments).length;
+      const isLastOne = state.revealedSeats.size >= assignedCount;
+
+      if (isLastOne) {
+        sfx.playDorororongGrand();
+      } else {
+        sfx.playDororong();
+      }
+
+      const card = document.getElementById(`seat-${seatIndex}`);
+      if (card) {
+        card.classList.remove('hidden-card');
+        card.classList.add('flipping-reveal');
+
+        const student = state.assignments[seatIndex];
+        const nametag = card.querySelector('.desk-nametag');
+        if (nametag && student) {
+          nametag.innerHTML = `
+            <div class="student-name">${student.name}</div>
+            <div class="student-number">${student.num}번</div>
+          `;
+        }
+      }
+
+      updateStatusInfo();
+
+      if (isLastOne) {
+        state.isShuffledAndHidden = false;
+        document.getElementById('btnRevealAll').style.display = 'none';
+        showToast('💧✨ 모든 학생의 자리가 공개되었습니다!');
+      }
+    }
+
+    function revealAllSeats() {
+      const assignedIndices = Object.keys(state.assignments).map(Number);
+      assignedIndices.forEach(idx => state.revealedSeats.add(idx));
+      state.isShuffledAndHidden = false;
+      document.getElementById('btnRevealAll').style.display = 'none';
+      sfx.playDorororongGrand();
+      renderGrid();
+      showToast('💧 모든 좌석이 공개되었습니다!');
+    }
+
+    function toggleSeatStatus(seatIndex) {
+      sfx.playKeyClick();
+      if (state.disabledSeats.has(seatIndex)) {
+        state.disabledSeats.delete(seatIndex);
+        showToast('좌석이 활성화되었습니다.');
+      } else {
+        state.disabledSeats.add(seatIndex);
+        delete state.assignments[seatIndex];
+        state.revealedSeats.delete(seatIndex);
+        showToast('좌석이 미사용(빈자리/통로)으로 설정되었습니다.');
+      }
+      saveGridStateToStorage();
+      renderGrid();
+    }
+
+    function updateStatusInfo() {
+      const total = state.rows * state.cols;
+      const disabled = state.disabledSeats.size;
+      const active = total - disabled;
+      const assignedCount = Object.keys(state.assignments).length;
+      const maxAllowed = getMaxAllowedSeats();
+
+      document.getElementById('displayRows').textContent = state.rows;
+      document.getElementById('displayCols').textContent = state.cols;
+      document.getElementById('totalSeatsCount').textContent = total;
+      document.getElementById('activeSeatsCount').textContent = active;
+      document.getElementById('studentsCount').textContent = state.students.length;
+      document.getElementById('btnStudentCount').textContent = state.students.length;
+      document.getElementById('maxAllowedSeatsText').textContent = maxAllowed;
+
+      const progressItem = document.getElementById('revealProgressItem');
+      const btnRevealAll = document.getElementById('btnRevealAll');
+
+      if (state.isShuffledAndHidden && assignedCount > 0) {
+        progressItem.style.display = 'inline-block';
+        document.getElementById('revealedCountText').textContent = state.revealedSeats.size;
+        document.getElementById('totalAssignCountText').textContent = assignedCount;
+        btnRevealAll.style.display = 'flex';
+      } else {
+        progressItem.style.display = 'none';
+        btnRevealAll.style.display = 'none';
+      }
+    }
+
+    // --- 오·열 크기 적용 ---
+    function applyGridDimensions() {
+      sfx.playKeyClick();
+      const r = parseInt(document.getElementById('inputRows').value, 10);
+      const c = parseInt(document.getElementById('inputCols').value, 10);
+
+      if (!r || !c || r < 1 || c < 1) {
+        showToast('오(행)와 열은 1 이상의 숫자를 입력해주세요.');
+        return;
+      }
+
+      const totalSeats = r * c;
+      const maxAllowedSeats = getMaxAllowedSeats();
+
+      if (totalSeats > maxAllowedSeats) {
+        showToast(`좌석 수(${totalSeats}석)는 학생 수(${state.students.length}명)의 최대 3배인 ${maxAllowedSeats}석까지만 설정할 수 있습니다.`);
+        return;
+      }
+
+      state.rows = r;
+      state.cols = c;
+      state.isShuffledAndHidden = false;
+      state.revealedSeats.clear();
+      state.selectedSeatForSwap = null;
+
+      const maxIndex = r * c;
+
+      // 축소된 그리드 범위를 벗어난 고정 좌석 초기화
+      let resetFixedCount = 0;
+      state.students.forEach(st => {
+        if (st.fixedSeat !== undefined && st.fixedSeat >= maxIndex) {
+          st.fixedSeat = -1;
+          resetFixedCount++;
+        }
+      });
+      if (resetFixedCount > 0) saveStudentsToStorage();
+
+      const newDisabled = new Set();
+      state.disabledSeats.forEach(idx => {
+        if (idx < maxIndex) newDisabled.add(idx);
+      });
+      state.disabledSeats = newDisabled;
+
+      const newAssignments = {};
+      Object.keys(state.assignments).forEach(k => {
+        const idx = parseInt(k, 10);
+        if (idx < maxIndex && !newDisabled.has(idx)) {
+          newAssignments[idx] = state.assignments[idx];
+        }
+      });
+      state.assignments = newAssignments;
+
+      saveGridStateToStorage();
+      renderGrid();
+      showToast(`${r}오(행) × ${c}열 형태로 설정되었습니다.`);
+    }
+
+    // --- 🎲 똑똑한 자리 바꾸기 (특정 좌석 고정 & 1열/2열 제한 배정 로직 포함) ---
+    function shuffleSeats() {
+      sfx.playKeyClick();
+      if (state.students.length === 0) {
+        showToast('등록된 학생 명단이 없습니다. [학생 명단]에서 먼저 입력해주세요.');
+        openStudentModal();
+        return;
+      }
+
+      const totalSeats = state.rows * state.cols;
+
+      // 행(줄)별 가용 좌석 수집
+      const seatsByRow = {};
+      for (let r = 1; r <= state.rows; r++) {
+        seatsByRow[r] = [];
+      }
+      const allAvailableSeats = [];
+
+      for (let i = 0; i < totalSeats; i++) {
+        if (!state.disabledSeats.has(i)) {
+          const rowNumber = Math.floor(i / state.cols) + 1;
+          seatsByRow[rowNumber].push(i);
+          allAvailableSeats.push(i);
+        }
+      }
+
+      if (allAvailableSeats.length < state.students.length) {
+        showToast(`사용 좌석(${allAvailableSeats.length}석)이 학생 수(${state.students.length}명)보다 부족합니다!`);
+        return;
+      }
+
+      // 1. 고정 좌석 학생 확인 및 유효성 검증
+      const poolFixed = [];
+      const fixedSeatSet = new Set();
+      for (let idx = 0; idx < state.students.length; idx++) {
+        const st = state.students[idx];
+        if (st.fixedSeat !== undefined && st.fixedSeat !== null && st.fixedSeat >= 0 && st.fixedSeat < totalSeats) {
+          // 미사용 좌석인지 체크
+          if (state.disabledSeats.has(st.fixedSeat)) {
+            const r = Math.floor(st.fixedSeat / state.cols) + 1;
+            const c = (st.fixedSeat % state.cols) + 1;
+            showToast(`‘${st.name}’ 학생의 고정 좌석(${r}오 ${c}열)이 미사용(통로)으로 설정되어 있습니다. 통로 지정을 해제해주세요.`);
+            return;
+          }
+          if (fixedSeatSet.has(st.fixedSeat)) {
+            const r = Math.floor(st.fixedSeat / state.cols) + 1;
+            const c = (st.fixedSeat % state.cols) + 1;
+            showToast(`중복 고정: 여러 학생이 동일한 좌석(${r}오 ${c}열)에 고정되어 있습니다.`);
+            return;
+          }
+          fixedSeatSet.add(st.fixedSeat);
+          poolFixed.push({
+            name: st.name,
+            num: idx + 1,
+            rowLimit: 0,
+            fixedSeat: st.fixedSeat,
+            isFixed: true
+          });
+        }
+      }
+
+      sfx.playShuffle();
+
+      const newAssignments = {};
+      const assignedSeatSet = new Set();
+
+      // 고정 좌석 학생 먼저 확정 배치
+      poolFixed.forEach(st => {
+        newAssignments[st.fixedSeat] = st;
+        assignedSeatSet.add(st.fixedSeat);
+      });
+
+      // 2. 고정되지 않은 나머지 학생 분류: 1줄 전용, 2줄 전용, 1~2줄 전용, 일반
+      const poolRow1 = [];
+      const poolRow2 = [];
+      const poolRow12 = [];
+      const poolNormal = [];
+
+      state.students.forEach((s, idx) => {
+        const isFixed = (s.fixedSeat !== undefined && s.fixedSeat !== null && s.fixedSeat >= 0 && s.fixedSeat < totalSeats);
+        if (isFixed) return; // 이미 고정 배정 완료됨
+
+        const studentObj = {
+          name: s.name,
+          num: idx + 1,
+          rowLimit: s.rowLimit || 0,
+          fixedSeat: -1,
+          isFixed: false
+        };
+        if (studentObj.rowLimit === 1) poolRow1.push(studentObj);
+        else if (studentObj.rowLimit === 2) poolRow2.push(studentObj);
+        else if (studentObj.rowLimit === 12) poolRow12.push(studentObj);
+        else poolNormal.push(studentObj);
+      });
+
+      // 가용 좌석 셔플 유틸리티
+      function shuffleArray(arr) {
+        for (let i = arr.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [arr[i], arr[j]] = [arr[j], arr[i]];
+        }
+        return arr;
+      }
+
+      // 고정 좌석을 제외한 1줄 및 2줄 잔여 좌석
+      const availableR1 = shuffleArray(seatsByRow[1].filter(s => !assignedSeatSet.has(s)));
+      const availableR2 = shuffleArray((seatsByRow[2] || []).filter(s => !assignedSeatSet.has(s)));
+
+      // 3. 1줄 전용 학생 먼저 배정
+      if (poolRow1.length > availableR1.length) {
+        showToast(`1줄 남은 좌석(${availableR1.length}석)이 1줄 지정 학생 수(${poolRow1.length}명)보다 부족합니다!`);
+        return;
+      }
+      shuffleArray(poolRow1).forEach(st => {
+        const seat = availableR1.pop();
+        newAssignments[seat] = st;
+        assignedSeatSet.add(seat);
+      });
+
+      // 4. 2줄 전용 학생 배정
+      if (poolRow2.length > availableR2.length) {
+        showToast(`2줄 남은 좌석(${availableR2.length}석)이 2줄 지정 학생 수(${poolRow2.length}명)보다 부족합니다!`);
+        return;
+      }
+      shuffleArray(poolRow2).forEach(st => {
+        const seat = availableR2.pop();
+        newAssignments[seat] = st;
+        assignedSeatSet.add(seat);
+      });
+
+      // 5. 1~2줄 전용 학생 배정 (1줄 또는 2줄 남은 좌석에 랜덤)
+      const combined12 = shuffleArray([...availableR1, ...availableR2]);
+      if (poolRow12.length > combined12.length) {
+        showToast(`1~2줄 가용 좌석이 1~2줄 지정 학생 수보다 부족합니다!`);
+        return;
+      }
+      shuffleArray(poolRow12).forEach(st => {
+        const seat = combined12.pop();
+        newAssignments[seat] = st;
+        assignedSeatSet.add(seat);
+      });
+
+      // 6. 나머지 일반 학생들을 남은 모든 좌석에 무작위 배정
+      const remainingSeats = shuffleArray(allAvailableSeats.filter(s => !assignedSeatSet.has(s)));
+      shuffleArray(poolNormal).forEach(st => {
+        const seat = remainingSeats.pop();
+        newAssignments[seat] = st;
+      });
+
+      state.assignments = newAssignments;
+      state.isShuffledAndHidden = true;
+      state.revealedSeats = new Set();
+      state.selectedSeatForSwap = null;
+
+      saveGridStateToStorage();
+      renderGrid();
+
+      showToast('🎲 자리가 배정되었습니다! 좌석을 클릭하여 한 명씩 공개해 보세요.');
+    }
+
+    // --- 학생 명단 & 자리 제한·고정 모달 로직 ---
+    function openStudentModal() {
+      sfx.playKeyClick();
+      // 텍스트 영역 채우기
+      document.getElementById('studentTextarea').value = state.students.map(s => s.name).join('\n');
+      document.getElementById('modalTextareaCount').textContent = state.students.length;
+      
+      // 자리 제한 & 고정 설정 테이블 렌더링
+      renderStudentLimitTable();
+
+      // 첫 탭 활성화
+      switchStudentTab('text');
+      document.getElementById('studentModal').classList.add('active');
+    }
+
+    function closeStudentModal() {
+      sfx.playKeyClick();
+      document.getElementById('studentModal').classList.remove('active');
+    }
+
+    function switchStudentTab(tab) {
+      const tabBtnText = document.getElementById('tabBtnText');
+      const tabBtnLimits = document.getElementById('tabBtnLimits');
+      const tabBtnFixed = document.getElementById('tabBtnFixed');
+      const tabContentText = document.getElementById('tabContentText');
+      const tabContentLimits = document.getElementById('tabContentLimits');
+      const tabContentFixed = document.getElementById('tabContentFixed');
+
+      [tabBtnText, tabBtnLimits, tabBtnFixed].forEach(b => { if (b) b.classList.remove('active'); });
+      [tabContentText, tabContentLimits, tabContentFixed].forEach(c => { if (c) c.style.display = 'none'; });
+
+      if (tab === 'text') {
+        tabBtnText.classList.add('active');
+        tabContentText.style.display = 'block';
+      } else if (tab === 'limits') {
+        tabBtnLimits.classList.add('active');
+        tabContentLimits.style.display = 'block';
+        renderStudentLimitTable();
+      } else if (tab === 'fixed') {
+        tabBtnFixed.classList.add('active');
+        tabContentFixed.style.display = 'block';
+        renderStudentFixedTable();
+      }
+    }
+
+    // 1. 배정 줄(열) 제한 테이블 렌더링
+    function renderStudentLimitTable() {
+      const tbody = document.getElementById('studentLimitTbody');
+      if (!tbody) return;
+      tbody.innerHTML = '';
+
+      const totalSeats = state.rows * state.cols;
+
+      state.students.forEach((st, idx) => {
+        const tr = document.createElement('tr');
+        const isFixed = (st.fixedSeat !== undefined && st.fixedSeat !== null && st.fixedSeat >= 0 && st.fixedSeat < totalSeats);
+
+        let statusText = '';
+        if (isFixed) {
+          const r = Math.floor(st.fixedSeat / state.cols) + 1;
+          const c = (st.fixedSeat % state.cols) + 1;
+          statusText = `<span style="color:#b45309; font-weight:700; font-size:0.78rem; background:#fef3c7; padding:0.15rem 0.4rem; border-radius:0.25rem; border:1px solid #fde68a;">📌 ${r}오 ${c}열 고정됨</span>`;
+        } else if (st.rowLimit > 0) {
+          statusText = `<span style="color:#1d4ed8; font-weight:700; font-size:0.78rem; background:#dbeafe; padding:0.15rem 0.4rem; border-radius:0.25rem;">줄 제한 적용</span>`;
+        } else {
+          statusText = `<span style="color:#94a3b8; font-size:0.78rem;">자유 배치</span>`;
+        }
+
+        tr.innerHTML = `
+          <td>${idx + 1}번</td>
+          <td style="font-weight:700;">${st.name}</td>
+          <td>
+            <select class="select-limit" data-index="${idx}" ${isFixed ? 'disabled style="opacity:0.45;"' : ''} style="width:100%; max-width:200px;">
+              <option value="0" ${st.rowLimit === 0 ? 'selected' : ''}>제한 없음 (자유 배치)</option>
+              <option value="1" ${st.rowLimit === 1 ? 'selected' : ''}>1줄만 (맨 앞줄)</option>
+              <option value="2" ${st.rowLimit === 2 ? 'selected' : ''}>2줄만 (두 번째 줄)</option>
+              <option value="12" ${st.rowLimit === 12 ? 'selected' : ''}>1~2줄 (앞쪽 1·2줄)</option>
+            </select>
+          </td>
+          <td>${statusText}</td>
+        `;
+
+        const selectLimit = tr.querySelector('.select-limit');
+        if (selectLimit) {
+          selectLimit.addEventListener('change', (e) => {
+            state.students[idx].rowLimit = parseInt(e.target.value, 10);
+            renderStudentLimitTable();
+          });
+        }
+
+        tbody.appendChild(tr);
+      });
+    }
+
+    // 2. 특정 좌석 고정 설정 테이블 렌더링
+    function renderStudentFixedTable() {
+      const tbody = document.getElementById('studentFixedTbody');
+      if (!tbody) return;
+      tbody.innerHTML = '';
+
+      const totalSeats = state.rows * state.cols;
+
+      state.students.forEach((st, idx) => {
+        const tr = document.createElement('tr');
+        const isFixed = (st.fixedSeat !== undefined && st.fixedSeat !== null && st.fixedSeat >= 0 && st.fixedSeat < totalSeats);
+
+        // 좌석 선택 드롭다운 옵션 생성
+        let seatOptions = `<option value="-1" ${!isFixed ? 'selected' : ''}>고정 안 함 (추첨 배정)</option>`;
+        for (let sIdx = 0; sIdx < totalSeats; sIdx++) {
+          const r = Math.floor(sIdx / state.cols) + 1;
+          const c = (sIdx % state.cols) + 1;
+          const isDisabled = state.disabledSeats.has(sIdx);
+          const disabledTag = isDisabled ? ' (통로/미사용)' : '';
+          const selected = (st.fixedSeat === sIdx) ? 'selected' : '';
+          seatOptions += `<option value="${sIdx}" ${selected}>${r}오 ${c}열 (${r}-${c})${disabledTag}</option>`;
+        }
+
+        tr.innerHTML = `
+          <td>${idx + 1}번</td>
+          <td style="font-weight:700;">${st.name}</td>
+          <td>
+            <select class="select-fixed-seat select-limit" data-index="${idx}" style="width:100%; max-width:240px; ${isFixed ? 'border-color:#f59e0b; background:#fffbeb; font-weight:700; color:#92400e;' : ''}">
+              ${seatOptions}
+            </select>
+          </td>
+          <td style="text-align:center;">
+            ${isFixed ? `
+              <button class="keycap-btn btn-clear-fixed" data-index="${idx}" style="width:auto; padding:0.25rem 0.55rem; font-size:0.75rem; color:#dc2626; border-color:#fca5a5; background:#fff5f5; box-shadow:0 2px 0 #fca5a5;">
+                해제
+              </button>
+            ` : `<span style="color:#cbd5e1;">-</span>`}
+          </td>
+        `;
+
+        const selectFixed = tr.querySelector('.select-fixed-seat');
+        if (selectFixed) {
+          selectFixed.addEventListener('change', (e) => {
+            const chosenSeat = parseInt(e.target.value, 10);
+            if (chosenSeat >= 0) {
+              // 중복 검사: 다른 학생이 이미 이 자리에 고정되어 있다면 중복 해제
+              const duplicateIndex = state.students.findIndex((other, oIdx) => oIdx !== idx && other.fixedSeat === chosenSeat);
+              if (duplicateIndex !== -1) {
+                const dupName = state.students[duplicateIndex].name;
+                state.students[duplicateIndex].fixedSeat = -1;
+                showToast(`‘${dupName}’ 학생의 좌석 고정이 해제되고, ‘${st.name}’ 학생이 해당 자리에 고정되었습니다.`);
+              }
+              state.students[idx].fixedSeat = chosenSeat;
+              state.students[idx].rowLimit = 0; // 고정 시 줄 제한은 0으로 정리
+            } else {
+              state.students[idx].fixedSeat = -1;
+            }
+            renderStudentFixedTable();
+          });
+        }
+
+        const btnClear = tr.querySelector('.btn-clear-fixed');
+        if (btnClear) {
+          btnClear.addEventListener('click', () => {
+            sfx.playKeyClick();
+            state.students[idx].fixedSeat = -1;
+            renderStudentFixedTable();
+            showToast(`‘${st.name}’ 학생의 좌석 고정이 해제되었습니다.`);
+          });
+        }
+
+        tbody.appendChild(tr);
+      });
+    }
+
+    // 전체 고정 해제
+    function resetAllFixedSeats() {
+      sfx.playKeyClick();
+      let count = 0;
+      state.students.forEach(st => {
+        if (st.fixedSeat !== undefined && st.fixedSeat >= 0) {
+          st.fixedSeat = -1;
+          count++;
+        }
+      });
+      renderStudentFixedTable();
+      showToast(`${count}명 학생의 좌석 고정이 모두 해제되었습니다.`);
+    }
+
+    function saveStudentList() {
+      sfx.playKeyClick();
+      // 텍스트 영역의 학생 이름 반영
+      const text = document.getElementById('studentTextarea').value;
+      const lines = text.split(/\r?\n|,/)
+        .map(s => s.trim())
+        .filter(s => s.length > 0);
+
+      // 기존 줄 제한 및 고정 좌석 정보 유지하면서 병합
+      const existingMap = new Map();
+      state.students.forEach(s => existingMap.set(s.name, {
+        rowLimit: s.rowLimit || 0,
+        fixedSeat: (s.fixedSeat !== undefined && s.fixedSeat !== null) ? s.fixedSeat : -1
+      }));
+
+      // 이름 순서가 동일하다면 인덱스 기반으로 정확하게 보존
+      if (lines.length === state.students.length && lines.every((name, idx) => name === state.students[idx].name)) {
+        // 이름 변경 없음, 기존 설정 유지
+      } else {
+        state.students = lines.map((name, idx) => {
+          const prev = (state.students[idx] && state.students[idx].name === name)
+            ? state.students[idx]
+            : existingMap.get(name);
+          return {
+            name: name,
+            rowLimit: prev ? (prev.rowLimit || 0) : 0,
+            fixedSeat: prev ? ((prev.fixedSeat !== undefined && prev.fixedSeat !== null) ? prev.fixedSeat : -1) : -1
+          };
+        });
+      }
+
+      state.isShuffledAndHidden = false;
+      state.revealedSeats.clear();
+      state.selectedSeatForSwap = null;
+
+      saveStudentsToStorage();
+      closeStudentModal();
+      renderGrid();
+      updateStatusInfo();
+      showToast(`총 ${state.students.length}명의 학생 명단이 저장되었습니다.`);
+    }
+
+    // --- 배경 사진 설정 로직 ---
+    function openBgModal() {
+      sfx.playKeyClick();
+      const cfg = state.bgConfig;
+
+      // 모드 라디오 세팅
+      const radios = document.querySelectorAll('input[name="bgMode"]');
+      radios.forEach(r => {
+        r.checked = (r.value === cfg.mode);
+      });
+
+      // 슬라이더 세팅
+      document.getElementById('bgSizeSlider').value = cfg.size || 100;
+      document.getElementById('bgSizeText').textContent = (cfg.size || 100) + (cfg.mode === 'repeat' ? 'px' : '%');
+      document.getElementById('bgOpacitySlider').value = cfg.opacity || 80;
+      document.getElementById('bgOpacityText').textContent = (cfg.opacity || 80) + '%';
+
+      document.getElementById('bgModal').classList.add('active');
+    }
+
+    function closeBgModal() {
+      sfx.playKeyClick();
+      document.getElementById('bgModal').classList.remove('active');
+    }
+
+    function applyBgConfigToDOM() {
+      const layer = document.getElementById('classroomBgOverlay');
+      const cfg = state.bgConfig;
+
+      if (!layer) return;
+
+      if (!cfg.imageUrl) {
+        layer.style.backgroundImage = 'none';
+        layer.style.opacity = '1';
+        return;
+      }
+
+      layer.style.backgroundImage = `url("${cfg.imageUrl}")`;
+      layer.style.opacity = (cfg.opacity / 100).toString();
+
+      if (cfg.mode === 'cover') {
+        layer.style.backgroundRepeat = 'no-repeat';
+        layer.style.backgroundPosition = 'center center';
+        layer.style.backgroundSize = `${cfg.size}% auto`;
+      } else if (cfg.mode === 'repeat') {
+        layer.style.backgroundRepeat = 'repeat';
+        layer.style.backgroundPosition = 'top left';
+        layer.style.backgroundSize = `${cfg.size}px auto`;
+      } else if (cfg.mode === 'contain') {
+        layer.style.backgroundRepeat = 'no-repeat';
+        layer.style.backgroundPosition = 'center center';
+        layer.style.backgroundSize = 'contain';
+      }
+    }
+
+    function handleBgFileSelect(e) {
+      const file = e.target.files[0];
+      if (!file) return;
+
+      const reader = new FileReader();
+      reader.onload = (evt) => {
+        state.bgConfig.imageUrl = evt.target.result;
+        showToast('배경 이미지가 로드되었습니다. [적용하기]를 눌러주세요.');
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function saveAndApplyBg() {
+      sfx.playKeyClick();
+      const selectedMode = document.querySelector('input[name="bgMode"]:checked').value;
+      const sizeVal = parseInt(document.getElementById('bgSizeSlider').value, 10);
+      const opacityVal = parseInt(document.getElementById('bgOpacitySlider').value, 10);
+
+      state.bgConfig.mode = selectedMode;
+      state.bgConfig.size = sizeVal;
+      state.bgConfig.opacity = opacityVal;
+
+      saveBgConfigToStorage();
+      applyBgConfigToDOM();
+      closeBgModal();
+      showToast('배경 사진 설정이 적용되었습니다!');
+    }
+
+    function clearBackground() {
+      sfx.playKeyClick();
+      state.bgConfig.imageUrl = '';
+      saveBgConfigToStorage();
+      applyBgConfigToDOM();
+      closeBgModal();
+      showToast('배경 사진이 제거되었습니다.');
+    }
+
+    // --- 시선 전환 및 인쇄 ---
+    function toggleViewMode() {
+      sfx.playKeyClick();
+      state.isStudentView = !state.isStudentView;
+      const stage = document.getElementById('classroomStage');
+      const text = document.getElementById('viewModeText');
+      if (state.isStudentView) {
+        stage.classList.add('view-student');
+        text.textContent = '교실 뒤(학생 시선)';
+      } else {
+        stage.classList.remove('view-student');
+        text.textContent = '교실 앞(선생님 시선)';
+      }
+    }
+
+    function showToast(msg) {
+      const toast = document.getElementById('toastMessage');
+      toast.textContent = msg;
+      toast.classList.add('show');
+      clearTimeout(window._toastTimer);
+      window._toastTimer = setTimeout(() => {
+        toast.classList.remove('show');
+      }, 2500);
+    }
+
+    // --- 이벤트 리스너 바인딩 ---
+    function setupEventListeners() {
+      // 크기 적용
+      document.getElementById('btnApplyGrid').addEventListener('click', applyGridDimensions);
+      document.getElementById('inputRows').addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') applyGridDimensions();
+      });
+      document.getElementById('inputCols').addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') applyGridDimensions();
+      });
+
+      // 학생 모달
+      document.getElementById('btnOpenStudentModal').addEventListener('click', openStudentModal);
+      document.getElementById('btnCloseStudentModal').addEventListener('click', closeStudentModal);
+      document.getElementById('btnCancelStudentModal').addEventListener('click', closeStudentModal);
+      document.getElementById('btnSaveStudents').addEventListener('click', saveStudentList);
+      document.getElementById('tabBtnText').addEventListener('click', () => switchStudentTab('text'));
+      document.getElementById('tabBtnLimits').addEventListener('click', () => switchStudentTab('limits'));
+      document.getElementById('tabBtnFixed').addEventListener('click', () => switchStudentTab('fixed'));
+
+      const btnResetFixed = document.getElementById('btnResetAllFixed');
+      if (btnResetFixed) {
+        btnResetFixed.addEventListener('click', resetAllFixedSeats);
+      }
+
+      document.getElementById('studentTextarea').addEventListener('input', (e) => {
+        const count = e.target.value.split(/\r?\n|,/).map(s => s.trim()).filter(s => s.length > 0).length;
+        document.getElementById('modalTextareaCount').textContent = count;
+      });
+
+      document.getElementById('btnLoadSample').addEventListener('click', () => {
+        sfx.playKeyClick();
+        document.getElementById('studentTextarea').value = DEFAULT_STUDENT_NAMES.join('\n');
+        document.getElementById('modalTextareaCount').textContent = DEFAULT_STUDENT_NAMES.length;
+        state.students = DEFAULT_STUDENT_NAMES.map(name => ({
+          name: name,
+          rowLimit: 0,
+          fixedSeat: -1
+        }));
+        renderStudentLimitTable();
+      });
+
+      // 자리 교체 상단 바 [선택 취소] 버튼
+      const btnCancelBar = document.getElementById('btnCancelSwapBar');
+      if (btnCancelBar) {
+        btnCancelBar.addEventListener('click', cancelSwapSelection);
+      }
+
+      // ESC 키 입력 시 자리 교체 선택 취소
+      window.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && state.selectedSeatForSwap !== null) {
+          cancelSwapSelection();
+        }
+      });
+
+      // 배경 모달
+      document.getElementById('btnOpenBgModal').addEventListener('click', openBgModal);
+      document.getElementById('btnCloseBgModal').addEventListener('click', closeBgModal);
+      document.getElementById('btnCancelBgModal').addEventListener('click', closeBgModal);
+      document.getElementById('btnApplyBg').addEventListener('click', saveAndApplyBg);
+      document.getElementById('btnClearBg').addEventListener('click', clearBackground);
+      document.getElementById('bgFileInput').addEventListener('change', handleBgFileSelect);
+
+      document.getElementById('bgSizeSlider').addEventListener('input', (e) => {
+        const mode = document.querySelector('input[name="bgMode"]:checked').value;
+        document.getElementById('bgSizeText').textContent = e.target.value + (mode === 'repeat' ? 'px' : '%');
+      });
+
+      document.getElementById('bgOpacitySlider').addEventListener('input', (e) => {
+        document.getElementById('bgOpacityText').textContent = e.target.value + '%';
+      });
+
+      document.querySelectorAll('input[name="bgMode"]').forEach(radio => {
+        radio.addEventListener('change', (e) => {
+          const val = document.getElementById('bgSizeSlider').value;
+          document.getElementById('bgSizeText').textContent = val + (e.target.value === 'repeat' ? 'px' : '%');
+        });
+      });
+
+      // 자리 바꾸기 & 모두 공개
+      document.getElementById('btnShuffle').addEventListener('click', shuffleSeats);
+      document.getElementById('btnRevealAll').addEventListener('click', () => {
+        sfx.playKeyClick();
+        revealAllSeats();
+      });
+
+      // 시선 전환 & 인쇄
+      document.getElementById('btnToggleView').addEventListener('click', toggleViewMode);
+      document.getElementById('btnPrint').addEventListener('click', () => {
+        sfx.playKeyClick();
+        window.print();
+      });
+    }
+
+    window.addEventListener('DOMContentLoaded', init);
+  </script>
+</body>
+</html>
